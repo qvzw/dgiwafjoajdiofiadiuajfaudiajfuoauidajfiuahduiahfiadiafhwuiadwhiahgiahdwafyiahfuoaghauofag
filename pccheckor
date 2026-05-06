@@ -1,0 +1,145 @@
+# Requires admin privileges
+$ErrorActionPreference = "SilentlyContinue"
+
+# Initialize results array
+$CheatingIndicators = @()
+
+# List of exact suspicious filenames (case-insensitive, only exact matches)
+$SuspiciousExactNames = @(
+    "matcha", "olduimatrix", "aut", "bin", "workspace", "monkeyaim", "thunderaim",
+    "thunderclient", "celex", "jjsploit", "CheatHub", "Drift", "Delta", "Ronix", "Pluto", "disable-defender.exe", "Release1.2.94.zip", "Release1.1.3.zip", "jjsploit_8.17.9_x64_en-US.msi", "Ronix-Installer.exe", "wearedevs_exploit_api.dll", "Delta-2.718.1110.apk", "FZ1.2.4.7z", "Lagswitch_2.0.3_x86_en-US.msi", "DLL Injector_2.3.1_x86_en-US.msi", "Extreme Injector v3.exe", "Nopde Engine 6.4.rar", "BootstrapperNew.exe", "matrix", "triggerbot", "solara",
+    "xeno", "wave", "cloudy", "tupical", "horizon", "myst", "celery", "zoraora", 
+    "juju", "nezure", "fusionhacks.zip", "release.zip", "bootstrapper", "aimmy", "fluxus", 
+    "clumsy", "build", "MystW", "isabelle", "dx9", "dx9ware", "jynx", "timeless", 
+    "madium", "voidclient", "ui", "word", "hyp.exe", "neuronally"
+)
+$SuspiciousExactNames = $SuspiciousExactNames | ForEach-Object { $_.ToLower() }
+
+# Suspicious hashes
+$SuspiciousHashes = @(
+    "528904181E16AB0E6AFA60CC56910E06ADA2D17C2C0BB7E6CBBCDBC149FC99EE",
+    "A89E3321B2BC0A90C21714F153E26DCF2BDEA4BC7200AF9C8CA8394FF54470A1",
+    "4D374F815118157D4EC62C285937DF74FEC28C75D9EEC110F48D3E04CB321BA8",
+    "D60041D15A1294A6FB436D20BFF8E2CFAFFD6B61AEDDD504AADD1A35DC7F5DDD",
+    "82E8904FD500C596B04786124A0515F1ECB9B9FC8B2187E449C30EEBA1BA2316",
+    "E3782FEE3DA51E158E41B1C569E0682666FA89741E9F04EDFCE6F3837B8E3D5A",
+    "DDBD930CF742882EA6CC10EA5495F8AEC24003664B81257C1B3900F3627B6684",
+    "4BA3A8A29A4ADAF21F304239E3C769D4F8DA809106E01CAEF80945FD604B0076"
+)
+
+# Total steps for progress bar
+$totalSteps = 7
+$currentStep = 0
+
+# Function to update progress
+function Update-Progress {
+    param($step, $total, $status)
+    $percent = [math]::Round(($step / $total) * 100)
+    Write-Progress -Activity "Scanning for Cheating Indicators" -Status $status -PercentComplete $percent
+}
+
+# 1. Check for svchost in system32\wbem\
+Update-Progress -step (++$currentStep) -total $totalSteps -status "Checking wbem svchost..."
+$svchostPath = "$env:windir\System32\wbem\svchost.exe"
+if (Test-Path $svchostPath) {
+    $CheatingIndicators += "Suspicious process: svchost.exe in wbem directory."
+}
+
+# 2. Check user directories for exact filename matches
+Update-Progress -step (++$currentStep) -total $totalSteps -status "Scanning user directories..."
+$UserDirs = @(
+    "$env:USERPROFILE\Downloads",
+    "$env:USERPROFILE\Documents",
+    "$env:USERPROFILE\Pictures",
+    "$env:USERPROFILE\Videos",
+    "$env:USERPROFILE\Music",
+    "$env:APPDATA",
+    "$env:LOCALAPPDATA",
+    "$env:USERPROFILE\AppData\LocalLow",
+    "$env:windir\Prefetch",
+    "$env:USERPROFILE\AppData\LocalLow\Temp"
+)
+foreach ($dir in $UserDirs) {
+    if (Test-Path $dir) {
+        Get-ChildItem -Path $dir -Recurse -ErrorAction SilentlyContinue -File | ForEach-Object {
+            $nameLower = $_.Name.ToLower()
+            if ($SuspiciousExactNames -contains $nameLower) {
+                $CheatingIndicators += "Exact suspicious file: $($_.FullName)"
+            }
+        }
+    }
+}
+
+# 3. Check for folder "drivers" in C:\
+Update-Progress -step (++$currentStep) -total $totalSteps -status "Checking for C:\drivers..."
+$driversPath = "C:\drivers"
+if (Test-Path $driversPath -PathType Container) {
+    $CheatingIndicators += "Suspicious folder: C:\drivers"
+}
+
+# 4. Scan entire C:\ for exact filename matches (.exe only)
+Update-Progress -step (++$currentStep) -total $totalSteps -status "Scanning entire C: for exact filenames..."
+Get-ChildItem -Path C:\ -Recurse -ErrorAction SilentlyContinue -File | ForEach-Object {
+    $nameLower = $_.Name.ToLower()
+    if ($SuspiciousExactNames -contains $nameLower) {
+        $CheatingIndicators += "Exact suspicious file: $($_.FullName)"
+    }
+}
+
+# 5. Scan for suspicious hashes
+Update-Progress -step (++$currentStep) -total $totalSteps -status "Scanning for suspicious hashes..."
+Get-ChildItem -Path C:\ -Recurse -ErrorAction SilentlyContinue -File | ForEach-Object {
+    try {
+        $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
+        if ($hash -and $SuspiciousHashes -contains $hash) {
+            $CheatingIndicators += "Suspicious file hash: $($_.FullName) (Hash: $hash)"
+        }
+    } catch {}
+}
+
+# 6. Registry checks for suspicious entries
+Update-Progress -step (++$currentStep) -total $totalSteps -status "Checking registry entries..."
+$RegistryPaths = @(
+    'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store',
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppSwitched',
+    'HKCR:\Local Settings\Software\Microsoft\Windows\Shell\MuiCache',
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppLaunch',
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\ShowJumpView',
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppBadgeUpdated',
+    'HKCU:\Software\Classes\roblox\DefaultIcon',
+    'HKCU:\Software\Classes\roblox-player\DefaultIcon',
+    'HKCU:\Software\Classes\roblox-player\shell\open\command',
+    'HKCU:\Software\Classes\roblox\shell\open\command',
+    'HKCU:\Software\Classes\discord-1393297926209405000\DefaultIcon',
+    'HKCR:\discord-1393297926209405000\shell\open\command',
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths'
+)
+foreach ($regPath in $RegistryPaths) {
+    if (Test-Path $regPath) {
+        try {
+            $props = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
+            foreach ($prop in $props.PSObject.Properties) {
+                $propVal = $prop.Value.ToString().ToLower()
+                foreach ($susName in $SuspiciousExactNames) {
+                    if ($propVal -like "*$susName*") {
+                        $CheatingIndicators += "Suspicious registry entry: $regPath\$($prop.Name)"
+                        break
+                    }
+                }
+            }
+        } catch {}
+    }
+}
+
+# Finish progress
+Write-Progress -Activity "Scanning" -Status "Completed" -PercentComplete 100
+
+# Output the results
+if ($CheatingIndicators.Count -gt 0) {
+    "You're cheating you fucking loser. Keep being the loser you are LOL!" | Write-Output
+    $CheatingIndicators | ForEach-Object { Write-Output "- $_" }
+} else {
+    "You're not a cheater, now get the fuck out of my command, loser." | Write-Output
+    Start-Sleep -Seconds 3
+    exit
+}
